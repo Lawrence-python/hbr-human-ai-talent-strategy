@@ -213,6 +213,19 @@ dl.lens dt{font-weight:700;color:var(--gold)}
 .story .sub{width:max-content;max-width:1640px;bottom:40px;transition:opacity .35s,bottom .3s}
 .story:not(.playing) .sub,.story.playing:not(.idle) .sub{bottom:128px}
 .story .tag:empty{display:none}
+/* audio controls (two rows) */
+.story .ctrl{flex-direction:column;align-items:stretch;height:auto;gap:8px;padding:10px 18px;bottom:24px}
+.story .ctrl .row{display:flex;align-items:center;gap:10px}
+.story .ctrl .play{width:auto;min-width:150px;font-size:20px}
+.story .ctrl .voicesel{max-width:420px}
+.story .ctrl .status{flex:1;text-align:right;font-size:16px;color:#d9c08c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story:not(.playing) .sub,.story.playing:not(.idle) .sub{bottom:166px}
+.story .sub .zh .said{color:#F0D08E}
+.story .st-note{max-width:1300px;font:400 22px/1.6 var(--sans);color:#cfd8e3;min-height:34px}
+
+body.onstory #ui{bottom:auto;top:12px}
+.story .startcard .btn.ghost{background:transparent;color:#E7C98F;border-color:#B28B4E}
+.story .startcard .btn{font-size:24px;padding:16px 26px}
 
 </style>
 </head>
@@ -1264,35 +1277,93 @@ function card(p,x,y,s=1){const g=E(p,'g',{});E(g,'rect',{x:-60,y:-38,width:120,h
 function brainNet(p,cx,cy,R,n,seed,cls){const r=rng(seed),pts=[];for(let i=0;i<n;i++){const a=r()*Math.PI*2,d=Math.sqrt(r())*R;pts.push([cx+Math.cos(a)*d,cy+Math.sin(a)*d*.8]);}const edges=[],nodes=[];pts.forEach((a,i)=>{pts.forEach((b,j)=>{if(j>i&&Math.hypot(a[0]-b[0],a[1]-b[1])<R*.75&&edges.length<n*2)edges.push(L(p,'line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1]},cls));});});pts.forEach(a=>nodes.push(E(p,'circle',{cx:a[0],cy:a[1],r:7,fill:'#D7B67A',opacity:0})));return {edges,nodes,pts};}
 function bg(g,kind){if(kind==='navy'){E(g,'rect',{x:-200,y:-200,width:2320,height:1480,fill:'url(#gNavy)'});}else{E(g,'rect',{x:-200,y:-200,width:2320,height:1480,fill:'#F4EFE3'});E(g,'rect',{x:-200,y:-200,width:2320,height:1480,filter:'url(#fNoise)',opacity:.5});}}
 
-/* ---------- audio ---------- */
-const AudioKit={ctx:null,master:null,music:null,muted:false,vol:.7,
-  init(){if(this.ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;this.ctx=new C();this.master=this.ctx.createGain();this.master.gain.value=this.muted?0:this.vol;this.master.connect(this.ctx.destination);this.music=this.ctx.createGain();this.music.gain.value=.5;const lp=this.ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1800;this.music.connect(lp);lp.connect(this.master);this.voices=[];},
-  setVol(v){this.vol=v;if(this.master)this.master.gain.setTargetAtTime(this.muted?0:v,this.ctx.currentTime,.05);},
-  setMuted(m){this.muted=m;if(this.master)this.master.gain.setTargetAtTime(m?0:this.vol,this.ctx.currentTime,.05);},
-  chord(freqs){if(!this.ctx)return;const t=this.ctx.currentTime;(this.voices||[]).forEach(v=>{v.g.gain.setTargetAtTime(0,t,.6);v.o.stop(t+3);});this.voices=[];
-    freqs.forEach((f,i)=>{const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=i===0?'sine':'triangle';o.frequency.value=f;o.detune.value=(i%2?4:-4);g.gain.value=0;g.gain.setTargetAtTime(i===0?.16:.07,t,.9);o.connect(g);g.connect(this.music);o.start();this.voices.push({o,g});});},
-  stopMusic(){if(!this.ctx)return;const t=this.ctx.currentTime;(this.voices||[]).forEach(v=>{v.g.gain.setTargetAtTime(0,t,.15);v.o.stop(t+1);});this.voices=[];},
-  duck(on){if(this.music)this.music.gain.setTargetAtTime(on?.22:.5,this.ctx.currentTime,.3);},
-  sfx(kind){if(!this.ctx||this.ctx.state!=='running')return;const t=this.ctx.currentTime,c=this.ctx;
-    const tone=(f,d,type='sine',v=.18,at=0)=>{const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t+at);g.gain.linearRampToValueAtTime(v,t+at+.01);g.gain.exponentialRampToValueAtTime(.0001,t+at+d);o.connect(g);g.connect(this.master);o.start(t+at);o.stop(t+at+d+.05);};
-    if(kind==='tap'){tone(1320,.12,'sine',.16);tone(1760,.18,'sine',.12,.07);}
-    else if(kind==='chime'){tone(880,1.2,'sine',.12);tone(1320,1.4,'sine',.07,.05);}
-    else if(kind==='tick'){for(let i=0;i<6;i++)tone(2400,.03,'square',.03,i*.25);}
-    else if(kind==='alert'){tone(660,.25,'triangle',.14);tone(520,.3,'triangle',.14,.32);}
-    else if(kind==='page'){const b=c.createBuffer(1,c.sampleRate*.25,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2)*.4;const s=c.createBufferSource(),f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=2500;s.buffer=b;s.connect(f);f.connect(this.master);s.start();}
-    else if(kind==='train'){tone(110,1.6,'sawtooth',.05);tone(165,1.6,'sawtooth',.03);}
-    else if(kind==='link'){tone(988,.2,'sine',.1);tone(1480,.3,'sine',.08,.1);}
-  }
-};
-const CH={hope:[130.81,261.63,329.63,392],hope2:[174.61,261.63,349.23,440],tense:[110,220,261.63,329.63],crisis:[73.42,146.83,174.61,220],reflect:[98,196,233.08,293.66],warm:[87.31,174.61,220,261.63,349.23],city:[146.83,293.66,369.99,440]};
-
-/* ---------- player ---------- */
 function ensureDefs(){if(document.getElementById('g5defs'))return;const d=document.createElement('div');d.innerHTML=`<svg id="g5defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
   <filter id="fNoise"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .09 0"/></filter>
   <radialGradient id="gNavy" cx="60%" cy="30%" r="80%"><stop offset="0" stop-color="#1f3a5a"/><stop offset=".55" stop-color="#14283F"/><stop offset="1" stop-color="#0b1726"/></radialGradient>
   <radialGradient id="gSpot" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#D7B67A" stop-opacity=".45"/><stop offset="1" stop-color="#D7B67A" stop-opacity="0"/></radialGradient></defs></svg>`;document.body.appendChild(d.firstChild);}
+
+/* ---------- audio: Web Audio music + sfx ---------- */
+const MOODS={
+ hope:{bpm:84,pad:[261.63,329.63,392.0],arp:[523.25,659.25,783.99,659.25,523.25,392,523.25,659.25],pv:.075},
+ hope2:{bpm:84,pad:[349.23,440,523.25],arp:[698.46,880,1046.5,880,698.46,523.25,659.25,880],pv:.07},
+ tense:{bpm:96,pad:[220,261.63,329.63],arp:[440,523.25,659.25,523.25,440,329.63,440,523.25],pv:.07,pulse:220},
+ crisis:{bpm:72,pad:[146.83,174.61,220,293.66],arp:[293.66,0,349.23,0,293.66,0,261.63,0],pv:.085,pulse:146.83},
+ reflect:{bpm:64,pad:[196,233.08,293.66],arp:[392,0,466.16,0,587.33,0,466.16,0],pv:.08},
+ warm:{bpm:76,pad:[261.63,349.23,440],arp:[523.25,698.46,880,698.46,1046.5,880,698.46,523.25],pv:.07},
+ city:{bpm:100,pad:[293.66,369.99,440],arp:[587.33,739.99,880,739.99,587.33,440,587.33,739.99],pv:.065,pulse:293.66}
+};
+const AudioKit={ctx:null,master:null,musicBus:null,sfxBus:null,muted:false,vol:.8,listeners:[],pad:[],timer:null,mood:null,ducked:false,
+  init(){if(this.ctx)return true;const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;const c=this.ctx=new C();
+    const comp=c.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;comp.connect(c.destination);
+    this.master=c.createGain();this.master.gain.value=this.muted?0:this.vol;this.master.connect(comp);
+    this.musicBus=c.createGain();this.musicBus.gain.value=.55;this.musicBus.connect(this.master);
+    this.sfxBus=c.createGain();this.sfxBus.gain.value=.7;this.sfxBus.connect(this.master);
+    const d=c.createDelay(1);d.delayTime.value=.32;const fb=c.createGain();fb.gain.value=.28;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2200;this.verb=c.createGain();this.verb.gain.value=.35;this.verb.connect(d);d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(this.musicBus);
+    return true;},
+  async resume(){if(!this.ctx)return 'none';if(this.ctx.state!=='running'){try{await this.ctx.resume();}catch(e){}}return this.ctx.state;},
+  state(){return this.ctx?this.ctx.state:'未啟動';},
+  setVol(v){this.vol=v;if(this.master)this.master.gain.setTargetAtTime(this.muted?0:v,this.ctx.currentTime,.05);this.listeners.forEach(f=>f('vol'));},
+  setMuted(m){this.muted=m;if(this.master)this.master.gain.setTargetAtTime(m?0:this.vol,this.ctx.currentTime,.05);this.listeners.forEach(f=>f('mute'));},
+  duck(on){if(!this.musicBus||this.ducked===on)return;this.ducked=on;this.musicBus.gain.setTargetAtTime(on?.16:.55,this.ctx.currentTime,on?.15:.6);},
+  startMusic(mood){if(!this.ctx)return;this.setMood(mood);if(this.timer)return;this.nextT=this.ctx.currentTime+.08;this.step=0;this.timer=setInterval(()=>this.sched(),60);},
+  setMood(m){if(!this.ctx||!MOODS[m])return;if(m===this.mood&&this.pad.length)return;this.mood=m;const c=this.ctx,t=c.currentTime;
+    this.pad.forEach(v=>{v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,.5);v.os.forEach(o=>o.stop(t+3));});this.pad=[];
+    MOODS[m].pad.forEach((f,i)=>{const g=c.createGain();g.gain.value=0;g.gain.setTargetAtTime(.05,t,.9);const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;
+      const os=[-5,5].map(dt=>{const o=c.createOscillator();o.type=i===0?'triangle':'sawtooth';o.frequency.value=f;o.detune.value=dt;o.connect(lp);o.start(t);return o;});
+      const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=.15+i*.05;lg.gain.value=300;lfo.connect(lg);lg.connect(lp.frequency);lfo.start(t);os.push(lfo);
+      lp.connect(g);g.connect(this.musicBus);this.pad.push({g,os});});},
+  sched(){const c=this.ctx,M=MOODS[this.mood];if(!M)return;const beat=60/M.bpm/2;
+    while(this.nextT<c.currentTime+.3){const f=M.arp[this.step%M.arp.length];if(f)this.pluck(f,this.nextT,M.pv);if(M.pulse&&this.step%4===0)this.pulse(M.pulse,this.nextT);this.nextT+=beat;this.step++;}},
+  pluck(f,t,v){const c=this.ctx,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),g2=c.createGain(),lp=c.createBiquadFilter();o.type='triangle';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;g2.gain.value=.25;
+    lp.type='lowpass';lp.frequency.value=2600;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+1.6);
+    o.connect(lp);o2.connect(g2);g2.connect(lp);lp.connect(g);g.connect(this.musicBus);g.connect(this.verb);o.start(t);o2.start(t);o.stop(t+1.7);o2.stop(t+1.7);},
+  pulse(f,t){const c=this.ctx,o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.11,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.55);o.connect(g);g.connect(this.musicBus);o.start(t);o.stop(t+.6);},
+  stopMusic(){if(this.timer){clearInterval(this.timer);this.timer=null;}if(!this.ctx)return;const t=this.ctx.currentTime;this.pad.forEach(v=>{v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,.12);v.os.forEach(o=>{try{o.stop(t+.8);}catch(e){}});});this.pad=[];this.mood=null;this.duck(false);},
+  noise(d){const c=this.ctx,b=c.createBuffer(1,Math.max(1,c.sampleRate*d|0),c.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;const s=c.createBufferSource();s.buffer=b;return s;},
+  sfx(kind){if(!this.ctx||this.ctx.state!=='running')return;const c=this.ctx,t=c.currentTime,out=this.sfxBus;
+    const tone=(f,d,type='sine',v=.18,at=0,f2)=>{const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+at+d);g.gain.setValueAtTime(0,t+at);g.gain.linearRampToValueAtTime(v,t+at+.008);g.gain.exponentialRampToValueAtTime(.0001,t+at+d);o.connect(g);g.connect(out);o.start(t+at);o.stop(t+at+d+.05);};
+    const burst=(at,d,freq,q,v,type='bandpass')=>{const s=this.noise(d),f=c.createBiquadFilter(),g=c.createGain();f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.setValueAtTime(v,t+at);g.gain.exponentialRampToValueAtTime(.0001,t+at+d);s.connect(f);f.connect(g);g.connect(out);s.start(t+at);s.stop(t+at+d);};
+    switch(kind){
+      case 'keys':for(let i=0;i<14;i++)burst(i*.11+Math.random()*.05,.04,3000+Math.random()*1500,4,.35);break;
+      case 'tick':case 'clock':for(let i=0;i<8;i++){burst(i*.5,.025,4200,8,.5);tone(2100,.03,'square',.03,i*.5);}break;
+      case 'tap':tone(1318,.12,'sine',.22);tone(1760,.25,'sine',.18,.09);break;
+      case 'chime':tone(880,1.6,'sine',.14);tone(1318.5,1.8,'sine',.08,.06);tone(1760,1.4,'sine',.05,.12);break;
+      case 'alert':tone(660,.28,'triangle',.18);tone(520,.32,'triangle',.18,.34);tone(660,.28,'triangle',.14,.9);tone(520,.32,'triangle',.14,1.24);break;
+      case 'page':burst(0,.28,2600,1.2,.45);break;
+      case 'data':for(let i=0;i<10;i++)tone(900+Math.random()*1400,.06,'sine',.06,i*.09);{const s=this.noise(1.2),f=c.createBiquadFilter(),g=c.createGain();f.type='bandpass';f.Q.value=6;f.frequency.setValueAtTime(600,t);f.frequency.exponentialRampToValueAtTime(4000,t+1.1);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.3);g.gain.exponentialRampToValueAtTime(.0001,t+1.2);s.connect(f);f.connect(g);g.connect(out);s.start(t);s.stop(t+1.2);}break;
+      case 'train':{const s=this.noise(4),f=c.createBiquadFilter(),g=c.createGain(),p=c.createStereoPanner?c.createStereoPanner():null;f.type='lowpass';f.frequency.value=700;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+1.6);g.gain.exponentialRampToValueAtTime(.0001,t+4);s.connect(f);f.connect(g);if(p){p.pan.setValueAtTime(-.9,t);p.pan.linearRampToValueAtTime(.9,t+4);g.connect(p);p.connect(out);}else g.connect(out);s.start(t);s.stop(t+4);
+        for(let i=0;i<6;i++)burst(.5+i*.48,.06,180,2,.4,'lowpass');tone(523.25,.5,'sine',.05,.3);tone(659.25,.5,'sine',.05,.8);break;}
+      case 'whoosh':{const s=this.noise(.9),f=c.createBiquadFilter(),g=c.createGain();f.type='bandpass';f.Q.value=1.5;f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(2500,t+.6);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.16,t+.35);g.gain.exponentialRampToValueAtTime(.0001,t+.9);s.connect(f);f.connect(g);g.connect(out);s.start(t);s.stop(t+.9);break;}
+      case 'link':tone(988,.25,'sine',.14);tone(1480,.35,'sine',.1,.1);break;
+    }}
+};
+
+/* ---------- Web Speech voices ---------- */
+const MALE_HINT=/(male|男|yunjhe|zhiwei|yunxi|yunyang|yunjian|yunze|kangkang|yunhao)/i,FEMALE_HINT=/(female|女)/i;
+const VoiceKit={supported:typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window,voices:[],zh:[],sel:null,rate:.95,pitch:1,cbs:[],loaded:false,
+  isZh(v){return /^(zh|cmn|yue)/i.test(v.lang||'')||/(chinese|中文|國語|国语|普通話|普通话|粵語|taiwan|臺灣|台灣)/i.test(v.name||'');},
+  isMale(v){return MALE_HINT.test(v.name||'')&&!FEMALE_HINT.test(v.name||'');},
+  score(v){const L=(v.lang||'').toLowerCase().replace('_','-');let s=0;if(L==='zh-tw'||/(taiwan|臺灣|台灣)/i.test(v.name))s+=100;else if(L.startsWith('zh-cn')||L==='zh'||L.startsWith('cmn'))s+=60;else s+=30;if(this.isMale(v))s+=40;if(/(natural|neural|online|premium|enhanced)/i.test(v.name))s+=15;return s;},
+  load(){if(!this.supported)return;const upd=()=>{const all=speechSynthesis.getVoices()||[];if(!all.length&&this.loaded)return;this.voices=all;this.zh=all.filter(v=>this.isZh(v)).sort((a,b)=>this.score(b)-this.score(a));
+      let saved=null;try{saved=localStorage.getItem('g5_voice');}catch(e){}this.sel=this.zh.find(v=>v.voiceURI===saved)||this.zh[0]||null;this.loaded=all.length>0;this.cbs.forEach(f=>f());};
+    upd();if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',upd);else speechSynthesis.onvoiceschanged=upd;[300,1000].forEach(ms=>setTimeout(upd,ms));setTimeout(()=>{upd();this.loaded=true;this.cbs.forEach(f=>f());},2600);},
+  select(uri){this.sel=this.zh.find(v=>v.voiceURI===uri)||this.sel;try{localStorage.setItem('g5_voice',uri);}catch(e){}this.cbs.forEach(f=>f());},
+  label(v){return v?`${v.name}（${v.lang}）${this.isMale(v)?'・男聲':''}`:'（無可用中文語音）';},
+  utter(text,vol){const u=new SpeechSynthesisUtterance(text);u.lang=this.sel?this.sel.lang:'zh-TW';if(this.sel)u.voice=this.sel;u.rate=this.rate;u.pitch=this.pitch;u.volume=vol;return u;},
+  problem(){if(!this.supported)return '此瀏覽器不支援 Web Speech API（語音朗讀），請改用最新版 Chrome 或 Edge，或使用模式A正式MP3。';if(this.loaded&&!this.zh.length)return '此電腦沒有可用的中文語音。請改用 Edge（內建「Microsoft 國語（臺灣）」線上語音），或在 Windows「設定 › 時間與語言 › 語音」新增「中文（台灣）」語音後重新整理。';return '';}
+};
+VoiceKit.load();
+const TEST_LINE='歡迎來到國立臺灣科技大學EMBA第五小組，讓我們一起探討AI時代的人機協作與人才養成。';
+
+/* ---------- player ---------- */
+function splitSentences(s){const out=[];let base=0;s.replace(/[^。！？!?]+[。！？!?]*/g,(m,off)=>{out.push({text:m,start:off});return m;});return out.length?out:[{text:s,start:0}];}
 class Story{
-  constructor(sec,def){ensureDefs();this.sec=sec;this.def=def;this.t=0;this.playing=false;this.cur=-1;this.total=def.scenes.reduce((a,s)=>a+s.dur,0);this.voice='none';this.audioEls={};this.ended=false;this.build();}
+  constructor(sec,def){ensureDefs();this.sec=sec;this.def=def;this.cur=0;this.lt=0;this.playing=false;this.ended=false;this.started=false;
+    this.starts=[];let a=0;def.scenes.forEach(s=>{this.starts.push(a);a+=s.dur;});this.total=a;
+    this.mode=VoiceKit.supported?'tts':'sub';this.mp3ok=false;this.gen=0;this.sp={done:true};this.built=-1;this.lastLt=-1;
+    this.mp3src=`assets/audio/${def.id==='story1'?'story01':'story02'}.mp3`;
+    this.build();this.probeMp3();Story.all.push(this);
+    AudioKit.listeners.push(k=>this.onAudioSetting(k));VoiceKit.cbs.push(()=>this.fillVoices());}
   build(){const s=this.sec,d=this.def;
     s.innerHTML=`<svg class="scene" viewBox="0 0 1920 1080"><defs>
       <filter id="fRough${d.id}" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
@@ -1300,65 +1371,125 @@ class Story{
       <div class="title-card">${d.code}</div><div class="tag"></div>
       <div class="sub"><div class="zh"></div><div class="en"></div></div>
       <div class="endcard"><div class="q1"></div><div class="q2"></div><button class="btn go">${d.next} →</button></div>
-      <div class="startcard"><div style="font:600 22px/1 var(--sans);letter-spacing:.4em;color:#c9a66b">${d.code}</div><div class="t1">${d.title}</div><div class="t2">${d.en}</div>${d.disc?`<div class="disc">${d.disc}</div>`:''}<div class="btns"><button class="btn st-play">▶ 播放故事</button><button class="btn ghost st-resume" style="display:none">從中斷處繼續</button></div><div class="small" style="color:#9fb0c3">片長約 ${Math.round(this.total)} 秒｜Space 播放／暫停｜可在下方控制列選擇場景</div></div>
-      <div class="ctrl"><button class="play" title="播放/暫停">▶</button><button class="restart" title="重新播放">↺</button>
-      <input class="prog" type="range" min="0" max="${this.total*10}" value="0"><span class="time">0:00 / ${fmt(this.total)}</span>
-      <select class="scenesel">${d.scenes.map((x,i)=>`<option value="${i}">${String(i+(d.zeroScene?0:1)).padStart(2,'0')} ${x.name}</option>`).join('')}</select>
-      <button class="subt" title="字幕">字幕 開</button>
-      <select class="voicesel" title="旁白"><option value="none">旁白：關</option><option value="tts">旁白：瀏覽器語音試聽</option><option value="voai">旁白：VoAI 音檔</option></select>
-      <button class="mute" title="靜音">🔊</button><input class="vol" type="range" min="0" max="100" value="70">
-      <button class="skip">跳過故事 ⏭</button></div>`;
-    const q=c=>s.querySelector(c);this.layer=q('.layer');this.over=q('.over');this.sub=q('.sub');this.zh=q('.sub .zh');this.en=q('.sub .en');this.tagEl=q('.tag');this.end=q('.endcard');this.start=q('.startcard');this.prog=q('.prog');this.time=q('.time');this.btn=q('.play');this.sel=q('.scenesel');
+      <div class="startcard"><div style="font:600 22px/1 var(--sans);letter-spacing:.4em;color:#c9a66b">${d.code}</div><div class="t1">${d.title}</div><div class="t2">${d.en}</div>${d.disc?`<div class="disc">${d.disc}</div>`:''}
+        <div class="btns"><button class="btn st-play">▶ 開始播放（含旁白）</button><button class="btn ghost st-resume" style="display:none">繼續播放</button><button class="btn ghost st-test">🔈 測試聲音</button></div>
+        <div class="st-note"></div><div class="small" style="color:#9fb0c3">Space 播放／暫停｜下方控制列可切換語音、模式、字幕與場景</div></div>
+      <div class="ctrl"><div class="row"><button class="play" title="播放／暫停（Space）">▶ 開始播放</button><button class="restart" title="重新播放">↺ 重新播放</button>
+        <input class="prog" type="range" min="0" max="${this.total*10}" value="0"><span class="time">0:00 / ${fmt(this.total)}</span>
+        <select class="scenesel" title="選擇場景">${d.scenes.map((x,i)=>`<option value="${i}">${String(i+(d.zeroScene?0:1)).padStart(2,'0')} ${x.name}</option>`).join('')}</select>
+        <button class="skip">跳過故事 ⏭</button></div>
+        <div class="row"><select class="modesel" title="旁白模式"><option value="mp3">模式A｜正式MP3旁白</option><option value="tts">模式B｜瀏覽器中文語音</option><option value="sub">僅字幕＋配樂</option></select>
+        <select class="voicesel" title="語音選擇"></select><button class="vtest">🔈 測試聲音</button><button class="subt">字幕 開</button>
+        <button class="mute" title="靜音（M）">🔊</button><input class="vol" type="range" min="0" max="100" value="${Math.round(AudioKit.vol*100)}" title="音量">
+        <span class="status"></span></div></div>`;
+    const q=c=>s.querySelector(c);Object.assign(this,{layer:q('.layer'),over:q('.over'),sub:q('.sub'),zh:q('.sub .zh'),en:q('.sub .en'),tagEl:q('.tag'),end:q('.endcard'),start:q('.startcard'),prog:q('.prog'),time:q('.time'),btn:q('.play'),sel:q('.scenesel'),modeSel:q('.modesel'),voiceSel:q('.voicesel'),statusEl:q('.status'),note:q('.st-note'),volEl:q('.vol')});
     q('.endcard .q1').textContent=d.end1;q('.endcard .q2').textContent=d.end2;
-    q('.st-play').onclick=()=>{this.seek(0);this.play();};
-    q('.st-resume').onclick=()=>this.play();
-    this.btn.onclick=()=>this.toggle();q('.restart').onclick=()=>{this.seek(0);this.play();};
-    this.prog.oninput=()=>{this.seek(this.prog.value/10);};
-    this.sel.onchange=()=>{let a=0;for(let i=0;i<+this.sel.value;i++)a+=d.scenes[i].dur;this.seek(a+.01);if(!this.playing)this.play();};
+    q('.st-play').onclick=()=>this.restart();q('.st-resume').onclick=()=>this.play();q('.st-test').onclick=()=>this.testVoice();q('.vtest').onclick=()=>this.testVoice();
+    this.btn.onclick=()=>this.toggle();q('.restart').onclick=()=>this.restart();
+    this.prog.oninput=()=>this.seek(this.prog.value/10);
+    this.sel.onchange=()=>this.seekScene(+this.sel.value);
     q('.subt').onclick=e=>{s.classList.toggle('nosub');e.target.textContent='字幕 '+(s.classList.contains('nosub')?'關':'開');};
-    q('.voicesel').onchange=e=>{this.voice=e.target.value;this.stopVoice();if(this.voice==='voai')this.probeVoai();};
-    q('.mute').onclick=()=>{window.DECK&&DECK.toggleMute();};
-    q('.vol').oninput=e=>AudioKit.setVol(e.target.value/100);
-    q('.skip').onclick=()=>{this.pause();window.DECK&&DECK.next();};
+    this.modeSel.onchange=()=>this.setMode(this.modeSel.value,true);
+    this.voiceSel.onchange=()=>{VoiceKit.select(this.voiceSel.value);if(this.playing&&this.mode==='tts')this.respeak();};
+    q('.mute').onclick=()=>{window.DECK?DECK.toggleMute():AudioKit.setMuted(!AudioKit.muted);};
+    this.volEl.oninput=e=>AudioKit.setVol(e.target.value/100);
+    q('.skip').onclick=()=>{this.stop();window.DECK&&DECK.next();};
     q('.endcard .go').onclick=()=>{window.DECK&&DECK.next();};
     s.addEventListener('mousemove',()=>this.wake());
-    this.render(true);
-  }
+    this.modeSel.value=this.mode;this.fillVoices();this.renderScene(true);}
+  probeMp3(){const a=new Audio();a.preload='auto';a.addEventListener('loadedmetadata',()=>{if(!isFinite(a.duration)||a.duration<5)return;this.audio=a;this.mp3ok=true;this.scale=this.total/a.duration;a.addEventListener('ended',()=>{if(this.mode==='mp3'&&this.playing)this.finish();});
+      if(!this.started)this.setMode('mp3');this.setNote(`已偵測到正式旁白 ${this.mp3src}（${fmt(a.duration)}），預設使用模式A。`);});
+    a.addEventListener('error',()=>{this.mp3ok=false;if(this.mode==='mp3')this.setMode(VoiceKit.supported?'tts':'sub');this.setNote(`未找到正式旁白 ${this.mp3src}，已改用模式B 瀏覽器中文語音。`);});
+    a.src=this.mp3src;try{a.load();}catch(e){}}
+  setNote(t){this.noteText=t;this.updateStatus();}
+  fillVoices(){const vs=VoiceKit.zh;this.voiceSel.innerHTML=vs.length?vs.map(v=>`<option value="${v.voiceURI.replace(/"/g,'&quot;')}">${VoiceKit.label(v)}</option>`).join(''):`<option value="">${VoiceKit.supported?(VoiceKit.loaded?'（無可用中文語音）':'（語音載入中…）'):'（瀏覽器不支援語音）'}</option>`;
+    if(VoiceKit.sel)this.voiceSel.value=VoiceKit.sel.voiceURI;this.voiceSel.disabled=!vs.length;this.updateStatus();}
+  setMode(m,user){if(m==='mp3'&&!this.mp3ok){if(user)this.setNote(`找不到 ${this.mp3src}，模式A無法使用，請改用模式B（瀏覽器語音）。`);m=VoiceKit.supported?'tts':'sub';}
+    if(m==='tts'&&!VoiceKit.supported){m='sub';this.setNote(VoiceKit.problem());}
+    const was=this.playing;if(was)this.pause(true);this.mode=m;this.modeSel.value=m;this.renderScene(true);if(was)this.play();this.updateStatus();}
+  updateStatus(){const modeName={mp3:'模式A 正式MP3',tts:'模式B 瀏覽器語音',sub:'僅字幕＋配樂'}[this.mode];
+    const voice=this.mode==='tts'?VoiceKit.label(VoiceKit.sel):this.mode==='mp3'?this.mp3src:'—';
+    const st=this.speaking?'朗讀中':this.playing?'播放中':this.ended?'已播完':this.started?'已暫停':'待播放';
+    const warn=this.mode==='tts'?VoiceKit.problem():'';
+    this.statusEl.textContent=`${modeName}｜${voice}｜${st}${AudioKit.muted?'｜已靜音':''}`;
+    this.note.innerHTML=[this.noteText,warn&&`<span style="color:#f0a49c">⚠ ${warn}</span>`,`目前：${modeName}｜語音：${voice}`].filter(Boolean).join('<br>');}
   wake(){this.sec.classList.remove('idle');clearTimeout(this.idleT);this.idleT=setTimeout(()=>this.sec.classList.add('idle'),2200);}
-  sceneAt(t){let a=0;for(let i=0;i<this.def.scenes.length;i++){const d=this.def.scenes[i].dur;if(t<a+d||i===this.def.scenes.length-1)return [i,t-a];a+=d;}}
-  render(force){const [i,lt]=this.sceneAt(Math.min(this.t,this.total-1e-3));const sc=this.def.scenes[i];
-    if(i!==this.cur||force){this.cur=i;this.layer.innerHTML='';this.over.innerHTML='';bg(this.layer,sc.bg||'paper');this.upd=sc.build(this.layer,this.over);this.lastLt=-1;this.sel.value=i;
-      if(this.playing){AudioKit.chord(CH[sc.mood||'hope']);this.startVoice(i,lt);}
-      this.tagEl.textContent=sc.tag||'';}
-    this.upd(lt,sc.dur);
-    /* cues */
-    if(this.playing&&sc.cues){sc.cues.forEach(c=>{if(this.lastLt<c[0]&&lt>=c[0])AudioKit.sfx(c[1]);});}
-    this.lastLt=lt;
+  get t(){return this.starts[this.cur]+this.lt;}
+  /* --- rendering --- */
+  renderScene(force){const sc=this.def.scenes[this.cur];
+    if(this.built!==this.cur||force){this.built=this.cur;this.layer.innerHTML='';this.over.innerHTML='';bg(this.layer,sc.bg||'paper');this.upd=sc.build(this.layer,this.over);this.lastLt=-1;this.sel.value=this.cur;this.tagEl.textContent=sc.tag||'';
+      this.zh.textContent=sc.zh||'';this.en.textContent=sc.en||'';}
+    const lt=Math.min(this.lt,sc.dur);this.upd(lt,sc.dur);
+    if(this.playing&&sc.cues)sc.cues.forEach(c=>{if(this.lastLt<c[0]&&lt>=c[0])AudioKit.sfx(c[1]);});this.lastLt=lt;
     this.tagEl.classList.toggle('on',!!sc.tag&&lt>.3);
-    const showSub=sc.zh&&lt>.4&&lt<(sc.subEnd||sc.dur-.3);this.sub.classList.toggle('on',!!showSub);
-    if(sc.zh&&this.zh.textContent!==sc.zh){this.zh.textContent=sc.zh;this.en.textContent=sc.en;}
-    if(this.voice!=='none'&&AudioKit.music)AudioKit.duck(!!showSub);
+    let show;if(this.mode==='tts')show=!!sc.zh&&(this.speaking||(this.sp.scene===this.cur&&this.sp.done&&this.sp.endAt&&performance.now()-this.sp.endAt<900)||(!this.playing&&lt>.4&&lt<sc.dur-.3));
+    else show=!!sc.zh&&lt>.4&&lt<(sc.subEnd||sc.dur-.3);
+    this.sub.classList.toggle('on',!!show);
+    if(this.mode!=='tts')AudioKit.duck(!!show&&this.mode==='mp3');
     this.prog.value=Math.round(this.t*10);this.time.textContent=fmt(this.t)+' / '+fmt(this.total);
-    const fin=this.t>=this.total-1e-3;this.end.classList.toggle('on',fin);
-  }
-  frame(ts){if(!this.playing)return;const dt=this.last?Math.min(.1,(ts-this.last)/1000):0;this.last=ts;this.t=Math.min(this.total,this.t+dt);this.render();
-    if(this.t>=this.total){this.playing=false;this.btn.textContent='▶';this.sec.classList.remove('playing');AudioKit.stopMusic();this.ended=true;return;}
-    this.raf=requestAnimationFrame(x=>this.frame(x));}
-  play(){AudioKit.init();if(AudioKit.ctx&&AudioKit.ctx.state==='suspended')AudioKit.ctx.resume();if(this.t>=this.total)this.t=0;
-    this.start.classList.add('off');this.wake();this.playing=true;this.ended=false;this.last=0;this.btn.textContent='❚❚';this.sec.classList.add('playing');
-    const [i,lt]=this.sceneAt(this.t);AudioKit.chord(CH[this.def.scenes[i].mood||'hope']);this.startVoice(i,lt);
-    cancelAnimationFrame(this.raf);this.raf=requestAnimationFrame(x=>this.frame(x));}
-  pause(){this.playing=false;cancelAnimationFrame(this.raf);this.btn.textContent='▶';this.sec.classList.remove('playing');AudioKit.stopMusic();this.stopVoice();}
+    this.end.classList.toggle('on',this.ended);}
+  enterScene(i){this.cur=i;this.lt=0;this.renderScene(true);if(this.playing){if(i>0||this.def.zeroScene)AudioKit.sfx('whoosh');AudioKit.setMood(this.def.scenes[i].mood||'hope');if(this.mode==='tts')this.speakScene(i,0);}}
+  /* --- clock --- */
+  frame(ts){if(!this.playing)return;const dt=this.last?Math.min(.1,(ts-this.last)/1000):0;this.last=ts;const sc=this.def.scenes[this.cur],last=this.def.scenes.length-1;
+    if(this.mode==='mp3'&&this.audio){const t=Math.min(this.total-1e-3,this.audio.currentTime*this.scale);let i=this.starts.findIndex((s,k)=>t<s+this.def.scenes[k].dur);if(i<0)i=last;
+      if(i!==this.cur){this.cur=i;this.lt=t-this.starts[i];this.renderScene(true);AudioKit.setMood(this.def.scenes[i].mood||'hope');AudioKit.sfx('whoosh');}else this.lt=t-this.starts[i];}
+    else{this.lt+=dt;const waiting=this.mode==='tts'&&sc.zh&&!this.sp.done;
+      if(waiting&&this.lt>=sc.dur-.05)this.lt=sc.dur-.05; /* hold last frame until narration ends */
+      const endAt=this.mode==='tts'&&sc.zh?Math.max(sc.dur,(this.sp.endLt||0)+.6):sc.dur;
+      if(!waiting&&this.lt>=endAt){if(this.cur<last){this.enterScene(this.cur+1);}else{this.finish();return;}}}
+    this.renderScene();this.raf=requestAnimationFrame(x=>this.frame(x));}
+  /* --- transport --- */
+  async play(){if(Story.active&&Story.active!==this)Story.active.stop();Story.active=this;
+    AudioKit.init();const st=await AudioKit.resume();if(st!=='running')this.setNote('⚠ 瀏覽器尚未允許播放聲音（AudioContext：'+st+'），請再按一次播放按鈕。');
+    if(this.ended){this.ended=false;this.cur=0;this.lt=0;this.renderScene(true);}
+    this.started=true;this.start.classList.add('off');this.wake();this.playing=true;this.last=0;this.btn.textContent='❚❚ 暫停';this.sec.classList.add('playing');
+    const sc=this.def.scenes[this.cur];AudioKit.startMusic(sc.mood||'hope');
+    if(this.mode==='mp3'&&this.audio){this.audio.volume=AudioKit.vol;this.audio.muted=AudioKit.muted;try{this.audio.currentTime=this.t/this.scale;}catch(e){}this.audio.play().catch(err=>{this.setNote('⚠ MP3 無法播放（'+err.name+'），已改用模式B。');this.setMode('tts');});}
+    if(this.mode==='tts'&&sc.zh){if(this.sp.scene===this.cur&&!this.sp.done&&this.sp.paused)this.speakScene(this.cur,this.sp.pos||0);else if(this.sp.scene!==this.cur||(!this.sp.done&&!this.speaking))this.speakScene(this.cur,0);}
+    cancelAnimationFrame(this.raf);this.raf=requestAnimationFrame(x=>this.frame(x));this.updateStatus();}
+  pause(quiet){this.playing=false;cancelAnimationFrame(this.raf);this.btn.textContent='▶ 繼續播放';this.sec.classList.remove('playing');AudioKit.stopMusic();
+    if(this.audio)this.audio.pause();if(this.mode==='tts'&&!this.sp.done){this.sp.paused=true;this.cancelSpeech(true);}this.renderScene();this.updateStatus();}
+  stop(){if(this.playing)this.pause();this.cancelSpeech();if(this.audio)this.audio.pause();AudioKit.stopMusic();if(Story.active===this)Story.active=null;}
   toggle(){this.playing?this.pause():this.play();}
-  seek(t){this.t=cl(t,0,this.total);this.start.classList.add('off');this.stopVoice();this.render(true);if(this.playing){const [i,lt]=this.sceneAt(this.t);this.startVoice(i,lt);}}
-  stopVoice(){try{speechSynthesis.cancel();}catch(e){}Object.values(this.audioEls).forEach(a=>{try{a.pause();}catch(e){}});}
-  startVoice(i,lt){this.stopVoice();const sc=this.def.scenes[i];if(!sc.zh)return;
-    if(this.voice==='tts'&&lt<1.2&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(sc.zh);u.lang='zh-TW';u.rate=1.02;u.volume=AudioKit.muted?0:1;speechSynthesis.speak(u);}
-    if(this.voice==='voai'){const src=`assets/audio/${this.def.id}/scene${String(i+(this.def.zeroScene?0:1)).padStart(2,'0')}.mp3`;let a=this.audioEls[src];if(!a){a=new Audio(src);this.audioEls[src]=a;}a.muted=AudioKit.muted;const off=Math.max(0,lt-.4);a.onloadedmetadata=null;try{a.currentTime=off;}catch(e){}a.play().catch(()=>{});}}
-  probeVoai(){const a=new Audio(`assets/audio/${this.def.id}/scene${this.def.zeroScene?'01':'01'}.mp3`);a.onerror=()=>{alert('找不到 VoAI 音檔：請將音檔放在 assets/audio/'+this.def.id+'/sceneNN.mp3（說明見 README）。目前改為無旁白。');this.voice='none';this.sec.querySelector('.voicesel').value='none';};}
-  enter(){this.render(true);const resumable=this.t>0&&this.t<this.total;this.start.classList.toggle('off',false);this.sec.querySelector('.st-resume').style.display=resumable?'':'none';if(this.t>=this.total){this.start.classList.add('off');}}
-  leave(){this.pause();}
+  restart(){this.stop();this.ended=false;this.sp={done:true};this.cur=0;this.lt=0;if(this.audio)try{this.audio.currentTime=0;}catch(e){}this.renderScene(true);this.play();}
+  seek(t){if(t>=this.total-.5){this.start.classList.add('off');this.finish();return;}t=cl(t,0,this.total-1e-3);let i=this.starts.findIndex((s,k)=>t<s+this.def.scenes[k].dur);if(i<0)i=this.def.scenes.length-1;this.start.classList.add('off');this.ended=false;
+    if(this.mode==='tts'){this.seekScene(i);return;} /* speech mode snaps to the scene start so narration stays complete */
+    this.cur=i;this.lt=t-this.starts[i];if(this.audio&&this.mode==='mp3')try{this.audio.currentTime=t/this.scale;}catch(e){}this.renderScene(true);if(this.playing)AudioKit.setMood(this.def.scenes[i].mood||'hope');}
+  seekScene(i){this.start.classList.add('off');this.ended=false;this.cancelSpeech();this.sp={done:true};this.cur=i;this.lt=0;if(this.audio&&this.mode==='mp3')try{this.audio.currentTime=this.starts[i]/this.scale;}catch(e){}
+    this.renderScene(true);if(this.playing){AudioKit.setMood(this.def.scenes[i].mood||'hope');if(this.mode==='tts')this.speakScene(i,0);}else if(this.mode==='tts'){this.sp={scene:i,done:false,paused:true,pos:0};}}
+  finish(){this.playing=false;cancelAnimationFrame(this.raf);this.cancelSpeech();if(this.audio)this.audio.pause();AudioKit.stopMusic();AudioKit.sfx('chime');
+    this.ended=true;this.cur=this.def.scenes.length-1;this.lt=this.def.scenes[this.cur].dur;this.btn.textContent='▶ 開始播放';this.sec.classList.remove('playing');this.renderScene();this.updateStatus();if(Story.active===this)Story.active=null;}
+  enter(){this.renderScene(true);const resumable=this.started&&!this.ended;this.start.classList.toggle('off',this.ended);this.sec.querySelector('.st-resume').style.display=resumable?'':'none';this.updateStatus();}
+  leave(){this.stop();}
+  /* --- speech (mode B) --- */
+  cancelSpeech(keep){this.gen++;this.speaking=false;clearTimeout(this.watch);try{speechSynthesis.cancel();}catch(e){}if(!keep&&this.sp)this.sp.paused=false;AudioKit.duck(false);}
+  speakScene(i,from){const sc=this.def.scenes[i];this.cancelSpeech();if(!sc.zh||!VoiceKit.supported){this.sp={scene:i,done:true};return;}
+    const g=this.gen,text=sc.zh,chunks=splitSentences(text).filter(c=>c.start+c.text.length>from);
+    this.sp={scene:i,done:false,paused:false,pos:from,chunks};const vol=AudioKit.muted?0:AudioKit.vol;
+    const markDone=()=>{if(g!==this.gen)return;this.speaking=false;this.sp.done=true;this.sp.endLt=this.lt;this.sp.endAt=performance.now();AudioKit.duck(false);this.highlight(text.length);this.updateStatus();};
+    const next=k=>{if(g!==this.gen)return;if(k>=chunks.length){markDone();return;}const c=chunks[k];const off=Math.max(c.start,from);const piece=text.slice(off,c.start+c.text.length);
+      const u=VoiceKit.utter(piece,vol);let started=false;
+      u.onstart=()=>{if(g!==this.gen)return;started=true;this.speaking=true;AudioKit.duck(true);this.sp.pos=off;this.highlight(off);this.updateStatus();};
+      u.onboundary=e=>{if(g!==this.gen)return;this.sp.pos=off+(e.charIndex||0);this.highlight(this.sp.pos);};
+      u.onend=()=>{if(g!==this.gen)return;this.sp.pos=c.start+c.text.length;this.highlight(this.sp.pos);next(k+1);};
+      u.onerror=e=>{if(g!==this.gen)return;if(e.error==='interrupted'||e.error==='canceled')return;this.setNote('⚠ 語音播放錯誤：'+e.error+'（已略過本句旁白）');next(k+1);};
+      try{speechSynthesis.resume();}catch(e){}speechSynthesis.speak(u);
+      clearTimeout(this.watch);this.watch=setTimeout(()=>{if(g===this.gen&&!started){this.setNote('⚠ 語音沒有回應，可能沒有可用的中文語音；本段改以字幕呈現。'+VoiceKit.problem());markDone();}},4000);
+      /* safety for engines that never fire onend */setTimeout(()=>{if(g===this.gen&&this.sp.chunks===chunks&&!this.sp.done&&k===chunks.length-1&&this.playing)markDone();},Math.max(8000,piece.length*450));};
+    next(0);}
+  respeak(){if(this.mode==='tts'&&this.playing&&!this.sp.done)this.speakScene(this.cur,this.sp.pos||0);}
+  highlight(n){const sc=this.def.scenes[this.cur];if(!sc.zh||this.mode!=='tts'){return;}const s=sc.zh;this.zh.innerHTML=`<span class="said">${esc(s.slice(0,n))}</span>${esc(s.slice(n))}`;}
+  onAudioSetting(k){this.sec.querySelector('.mute').textContent=AudioKit.muted?'🔇':'🔊';this.volEl.value=Math.round(AudioKit.vol*100);if(this.audio){this.audio.volume=AudioKit.vol;this.audio.muted=AudioKit.muted;}
+    if(Story.active===this&&this.mode==='tts'&&this.playing&&!this.sp.done){clearTimeout(this.volT);this.volT=setTimeout(()=>this.respeak(),k==='mute'?0:450);}this.updateStatus();}
+  testVoice(){const was=this.playing;if(was)this.pause();AudioKit.init();AudioKit.resume().then(()=>AudioKit.sfx('chime'));
+    const p=VoiceKit.problem();if(p){this.setNote('⚠ '+p);alert(p);return;}
+    try{speechSynthesis.cancel();}catch(e){}const u=VoiceKit.utter(TEST_LINE,AudioKit.muted?0:AudioKit.vol);const name=VoiceKit.label(VoiceKit.sel);
+    this.setNote(`測試聲音：正在朗讀（語音：${name}）${AudioKit.muted?'⚠ 目前為靜音':''}`);let ok=false;
+    u.onstart=()=>{ok=true;};u.onend=()=>this.setNote(`測試完成：${name}｜模式B 瀏覽器語音｜如果沒聽到，請檢查電腦音量與輸出裝置。`);u.onerror=e=>this.setNote('⚠ 測試失敗：'+e.error);
+    speechSynthesis.speak(u);setTimeout(()=>{if(!ok)this.setNote('⚠ 語音引擎沒有回應。'+(VoiceKit.zh.length?'請重新整理頁面後再試，或改用 Edge。':VoiceKit.problem()));},4000);}
 }
+Story.all=[];Story.active=null;
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);}
 function fmt(t){t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');}
 
 /* =================== STORY 1 · The Vanishing Generation =================== */
@@ -1366,7 +1497,7 @@ const STORY1={id:'story1',code:'STORY 01',title:'消失的新人',en:'The Vanish
  end1:"AI Can Replace Tasks. But Who Will Become Tomorrow's Leaders?",end2:'AI可以取代工作，但誰來成為明日的領導者？',
  disc:'故事以HBR文章描述的專業服務公司為背景；「2031」場景為未來假設情境。',
  scenes:[
- {name:'城市醒來',dur:10,mood:'hope',zh:'一家成功的專業服務公司，往往從一群充滿希望的新人開始。',en:'Every great professional firm begins with a class of hopeful newcomers.',cues:[[4,'chime']],
+ {name:'城市醒來',dur:10,mood:'hope',zh:'一家成功的專業服務公司，往往從一群充滿希望的新人開始。',en:'Every great professional firm begins with a class of hopeful newcomers.',cues:[[1,'chime'],[4,'chime']],
   build(g){const c=E(g,'g');const far=skyline(c,780,11,'inkL',0,1920,160,330);const sun=L(c,'circle',{cx:1560,cy:240,r:70},'inkG');
    const near=skyline(c,800,5,'ink',-40,1080,120,300);const near2=skyline(c,800,9,'ink',1520,2000,140,320);
    const tgt=building(c,1180,800,270,470,'ink',true,rng(3));const door=L(c,'rect',{x:1285,y:730,width:60,height:70},'ink');
@@ -1378,7 +1509,7 @@ const STORY1={id:'story1',code:'STORY 01',title:'消失的新人',en:'The Vanish
     op(sign,seg(t,3.6,4.6));cars.forEach((x,i)=>{op(x,seg(t,1.5,2.2));tr(x,((i*700+t*170)%2300)-260,860);});
     ppl.forEach((p,i)=>{p.draw(seg(t,1.8+i*.2,3.2+i*.2));const px=lerp(560+i*120,1290+i*8,ez(seg(t,2.5,9.2)));p.pos(px,800);p.walk(t*7+i);});
     const k=ez(seg(t,4,10));cam(c,1+.38*k,lerp(960,1310,k),lerp(540,600,k));};}},
- {name:'新人的第一天',dur:12,mood:'hope2',zh:'他們從基礎工作開始，在一次次嘗試、犯錯與修正中，累積真正的專業能力。',en:'They start with the basics, building real expertise through trial, error, and correction.',cues:[[1.5,'page'],[2.2,'tap'],[3.4,'page']],
+ {name:'新人的第一天',dur:12,mood:'hope2',zh:'他們從基礎工作開始，在一次次嘗試、犯錯與修正中，累積真正的專業能力。',en:'They start with the basics, building real expertise through trial, error, and correction.',cues:[[1.5,'page'],[2.2,'keys'],[3.4,'page'],[5,'keys'],[8.2,'chime']],
   build(g){const c=E(g,'g');const wall=[L(c,'rect',{x:160,y:150,width:620,height:380},'inkL'),L(c,'line',{x1:470,y1:150,x2:470,y2:530},'inkL'),L(c,'line',{x1:160,y1:340,x2:780,y2:340},'inkL')];const view=skyline(c,530,21,'inkL',170,770,60,170);
    const floor=L(c,'line',{x1:0,y1:880,x2:1920,y2:880},'ink');
    const jr=person(c,820,880,1.3,{fill:'#efe6d4'});
@@ -1404,7 +1535,7 @@ const STORY1={id:'story1',code:'STORY 01',title:'消失的新人',en:'The Vanish
    return t=>{icons.forEach((o,i)=>{const p=ez(seg(t,1.4+o.row*.28+o.d*.3,3.6+o.row*.28+o.d*.3));tr(o.m.g,lerp(o.sx,o.tx,p),lerp(o.sy,o.ty+12,p));
      const special=o.row===0||(o.row===1&&i===2);const fade=seg(t,7+(9-o.row)*.25,7.8+(9-o.row)*.25);op(o.m.g,(t<.2?0:seg(t,0,.8))*(special?1:1-.86*fade));o.m.set(special&&t>8.6?'#B28B4E':'#2e2925');});
     draw(tri,seg(t,6,7.6));op(base,seg(t,.4,1.2)*(1-seg(t,5,6)));op(lab,seg(t,9.2,10));op(lab2,seg(t,9.5,10.3));cam(c,1,960,540);};}},
- {name:'AI走進企業',dur:12,mood:'tense',zh:'直到有一天，AI改變了工作方式。原本需要大量人力完成的工作，如今可以更快速地處理。',en:'Then AI changed how work gets done. Tasks that took many hands now move far faster.',cues:[[2.6,'link'],[6.2,'tap']],
+ {name:'AI走進企業',dur:12,mood:'tense',zh:'直到有一天，AI改變了工作方式。原本需要大量人力完成的工作，如今可以更快速地處理。',en:'Then AI changed how work gets done. Tasks that took many hands now move far faster.',cues:[[2.6,'link'],[3.2,'data'],[5,'data'],[6.2,'tap'],[8.4,'chime']],
   build(g){const c=E(g,'g');const names=['資料蒐集','整理','分析','摘要','報告產出'];const boxes=names.map((n,i)=>{const x=170+i*330;return {r:L(c,'rect',{x,y:430,width:250,height:120,rx:10}),t:T(c,x+125,502,n,{size:32,weight:600}),x};});
    const arrows=[0,1,2,3].map(i=>L(c,'path',{d:`M${420+i*330} 490 h70 m-14 -10 l14 10 l-14 10`},'inkL'));
    const ai=L(c,'circle',{cx:960,cy:220,r:70},'inkG');const aiT=T(c,960,236,'AI',{size:52,latin:1,weight:700,fill:'#B28B4E'});op(aiT,0);
@@ -1430,13 +1561,13 @@ const STORY1={id:'story1',code:'STORY 01',title:'消失的新人',en:'The Vanish
    return t=>{drawSeq(scr,seg(t,0,1.3));draw(up,seg(t,2,4.4));op(t1,seg(t,3.6,4.3));draw(dn,seg(t,4,6.4));op(t2,seg(t,5.6,6.3));
     execs.forEach((e,i)=>e.draw(seg(t,.3+i*.2,1.6+i*.2)));op(table,seg(t,1,1.8));op(rep,seg(t,1.6,2.2));rep.setAttribute('transform',`rotate(${Math.sin(t*1.5)*3} 905 670)`);
     drawSeq(bub,seg(t,8,9.4));op(q,seg(t,9,9.8));const k=ez(seg(t,6.5,12));cam(c,1+.22*k,lerp(960,1000,k),lerp(540,430,k));};}},
- {name:'消失的新人',dur:12,mood:'crisis',tag:'HBR原文｜考慮中｜暑期助理',zh:'部分全球律師事務所，甚至考慮將暑期助理的招聘人數，從100人減少到30人。',en:'Some global law firms are even considering cutting summer associate hiring from 100 to 30.',cues:[[3,'tick'],[6,'tick']],
+ {name:'消失的新人',dur:12,mood:'crisis',tag:'HBR原文｜考慮中｜暑期助理',zh:'部分全球律師事務所，甚至考慮將暑期助理的招聘人數，從100人減少到30人。',en:'Some global law firms are even considering cutting summer associate hiring from 100 to 30.',cues:[[2.5,'tick'],[6.5,'tick']],
   build(g){const c=E(g,'g');const r=rng(77);const cells=[];for(let i=0;i<100;i++){const col=i%10,row=Math.floor(i/10);const x=640+col*112,y=150+row*70;const d=E(c,'g');E(d,'rect',{x:-36,y:-6,width:72,height:30,rx:3,fill:'#efe6d4',stroke:'#2e2925','stroke-width':2});const lamp=E(d,'circle',{cx:26,cy:2,r:6,fill:'#D7B67A'});const m=mini(d,-8,-6,'#2e2925');tr(d,x,y);cells.push({d,lamp,m,o:r()});}
    const keep=new Set(cells.map((x,i)=>[x.o,i]).sort((a,b)=>a[0]-b[0]).slice(0,30).map(x=>x[1]));let k=0;const ord=cells.map((x,i)=>i).filter(i=>!keep.has(i));const rank={};ord.forEach((i,j)=>rank[i]=j);
    const num=T(c,330,560,'100',{size:220,latin:1,weight:700,fill:'#14283F'});const lab=T(c,330,640,'招聘名額',{size:36,fill:'#5b534c'});
    return t=>{const p=seg(t,2.5,10);cells.forEach((x,i)=>{op(x.d,seg(t,0,1.2));if(keep.has(i)){x.lamp.setAttribute('fill','#D7B67A');op(x.d,seg(t,0,1.2));}else{const f=seg(p,rank[i]/70*0.9,rank[i]/70*0.9+.1);op(x.d,seg(t,0,1.2)*(1-.85*f));x.lamp.setAttribute('fill',f>.5?'#9a8f82':'#D7B67A');}});
     num.textContent=String(Math.round(100-70*ez(p)));op(num,seg(t,.5,1.4));op(lab,seg(t,.8,1.6));cam(c,lerp(1.12,1,ez(seg(t,0,12))),960,520);};}},
- {name:'時間快轉',dur:10,mood:'reflect',tag:'未來假設情境',zh:'但是，當時間往後推五年，如果人才培育制度沒有改變，新的問題可能開始浮現。',en:'But five years on, if talent development stays the same, new problems may surface.',cues:[[.8,'tick'],[2,'page'],[3.5,'page'],[5,'page'],[6.5,'page']],
+ {name:'時間快轉',dur:10,mood:'reflect',tag:'未來假設情境',zh:'但是，當時間往後推五年，如果人才培育制度沒有改變，新的問題可能開始浮現。',en:'But five years on, if talent development stays the same, new problems may surface.',cues:[[.6,'clock'],[2,'page'],[3.5,'page'],[5,'page'],[6.5,'page']],
   build(g){const nv=E(g,'rect',{x:-200,y:-200,width:2320,height:1480,fill:'url(#gNavy)',opacity:0});const c=E(g,'g');const ck=clock(c,520,360,150);const cal=calendar(c,1360,360);
    const base=[];for(let row=0;row<4;row++){const n=row*2+1;for(let j=0;j<n;j++)base.push({m:mini(c,960+(j-(n-1)/2)*48,690+row*56,'#2e2925'),row,j,n});}
    const srs=[0,1,2].map(i=>person(c,880+i*80,700,.6,{senior:1}));
@@ -1464,7 +1595,7 @@ const STORY2={id:'story2',code:'STORY 02',title:'2031，誰來接班？',en:'203
  {name:'假設情境聲明',dur:4,mood:'reflect',bg:'navy',
   build(g){const a=T(g,960,470,'本故事為第五小組依企業業務特性設計的假設情境',{size:46,serif:1,weight:700,fill:'#F3E9D2'}),b=T(g,960,550,'並非悠遊卡公司實際發生的事件、裁員計畫、接班危機或正式AI部署方案',{size:32,fill:'#e8c9c4'}),cc=T(g,960,620,'A hypothetical scenario designed by Group 5 — not an actual EasyCard event or policy.',{size:30,latin:1,italic:1,fill:'#D7B67A'});
    return t=>{op(a,seg(t,0,.6));op(b,seg(t,.3,.9));op(cc,seg(t,.6,1.2));};}},
- {name:'從一張悠遊卡開始',dur:14,mood:'city',zh:'從一張小小的悠遊卡，到每天運轉的城市交通與支付服務。一家成熟企業的競爭優勢，來自多年累積的技術、知識與人才。',en:"From one small card to a city's daily transit and payments, a mature firm's edge comes from years of technology, knowledge, and people.",cues:[[1.4,'tap'],[3,'train'],[6,'link']],
+ {name:'從一張悠遊卡開始',dur:14,mood:'city',zh:'從一張小小的悠遊卡，到每天運轉的城市交通與支付服務。一家成熟企業的競爭優勢，來自多年累積的技術、知識與人才。',en:"From one small card to a city's daily transit and payments, a mature firm's edge comes from years of technology, knowledge, and people.",cues:[[1.4,'tap'],[2.8,'train'],[6.2,'data'],[8,'link']],
   build(g){const c=E(g,'g');const far=skyline(c,640,31,'inkL',0,1920,100,280);const t101=tower101(c,1480,640);
    const track=[L(c,'line',{x1:-100,y1:560,x2:2020,y2:560}),...[0,1,2,3,4,5,6].map(i=>L(c,'line',{x1:100+i*300,y1:560,x2:100+i*300,y2:640},'inkL'))];
    const tr1=train(c,-800,550);op(tr1,0);const road=L(c,'line',{x1:-100,y1:860,x2:2020,y2:860});const bs=bus(c,2100,860);op(bs,0);
@@ -1494,7 +1625,7 @@ const STORY2={id:'story2',code:'STORY 02',title:'2031，誰來接班？',en:'203
     docs.forEach((d,i)=>{const p=ez(seg(t,6+i*.3,7.4+i*.3));op(d,seg(t,5.8+i*.3,6.2+i*.3)*(1-seg(t,7.2+i*.3,7.5+i*.3)));tr(d,lerp(1100,1740,p),lerp(400,700,p)-Math.sin(p*Math.PI)*160,1,p*30);});
     dots.forEach((d,i)=>{const a=t*1.2+i*Math.PI*2/7;op(d,seg(t,7+i*.15,7.6+i*.15)*.9);d.setAttribute('cx',620+Math.cos(a)*90);d.setAttribute('cy',900-1.55*148+Math.sin(a)*40);});
     op(l1,seg(t,8,8.8));op(l2,seg(t,9,9.8));cam(c,1,960,540);};}},
- {name:'AI進入工作流程',dur:12,mood:'tense',zh:'AI讓新人更快完成工作，也讓企業看見新的效率機會。但是，完成工作，就代表真正理解工作嗎？',en:'AI helps new hires finish faster. But does finishing a task mean understanding it?',cues:[[8.6,'tap']],
+ {name:'AI進入工作流程',dur:12,mood:'tense',zh:'AI讓新人更快完成工作，也讓企業看見新的效率機會。但是，完成工作，就代表真正理解工作嗎？',en:'AI helps new hires finish faster. But does finishing a task mean understanding it?',cues:[[1.3,'keys'],[3,'keys'],[5.4,'data'],[8.6,'tap']],
   build(g){const c=E(g,'g');const jr=person(c,560,880,1.5,{fill:'#efe6d4'});const desk=E(c,'path',{d:'M300 720 H860 V880 H820 V760 H340 V880 H300 Z',style:'fill:#F4EFE3',class:'ink'});op(desk,0);
    const lap=[L(c,'path',{d:'M480 720 L500 640 H700 L720 720 Z'})];
    const scr=L(c,'rect',{x:1000,y:200,width:700,height:470,rx:10});const ln=[];const r=rng(5);for(let i=0;i<9;i++)ln.push(E(c,'rect',{x:1040+(i%3===0?0:30),y:240+i*30,width:0,height:14,rx:4,fill:i===0?'#B28B4E':'#5b534c',opacity:.85,'data-w':120+r()*380}));
@@ -1517,7 +1648,7 @@ const STORY2={id:'story2',code:'STORY 02',title:'2031，誰來接班？',en:'203
     sr.draw(seg(t,.6,1.8));jr.draw(seg(t,.9,2.1));op(desk,seg(t,1.2,1.8));drawSeq(box,seg(t,3,4.6));
     const fp=ez(seg(t,6,9));op(fold,seg(t,5.6,6)*(1-seg(t,9.2,9.6)));tr(fold,lerp(1240,780,fp),lerp(640,640,fp)-Math.sin(fp*Math.PI)*120);sr.point(lerp(32,-70,seg(t,5.6,6.4)),lerp(-66,-100,seg(t,5.6,6.4)));jr.point(lerp(32,70,seg(t,8,8.8)),lerp(-66,-100,seg(t,8,8.8)));
     op(bat,seg(t,9.2,10));op(glow,seg(t,9.4,10.4)*(.7+.3*Math.sin(t*3)));cam(c,lerp(1,1.12,ez(seg(t,0,12))),960,560);};}},
- {name:'一場交通票證系統異常',dur:14,mood:'crisis',bg:'navy',tag:'虛構情境 · 非真實系統',zh:'某一天，系統發生異常。AI能提出許多可能原因，但誰能判斷哪一個才是正確答案？誰來承擔最終的專業責任？',en:'One day, the system fails. AI offers many possible causes. Who decides which is right, and who is accountable?',cues:[[2.4,'alert'],[4.4,'alert'],[6.2,'tap'],[7,'tap'],[7.8,'tap']],
+ {name:'一場交通票證系統異常',dur:14,mood:'crisis',bg:'navy',tag:'虛構情境 · 非真實系統',zh:'某一天，系統發生異常。AI能提出許多可能原因，但誰能判斷哪一個才是正確答案？誰來承擔最終的專業責任？',en:'One day, the system fails. AI offers many possible causes. Who decides which is right, and who is accountable?',cues:[[.6,'data'],[2.4,'alert'],[6.2,'tap'],[7,'tap'],[7.8,'tap']],
   build(g){const c=E(g,'g');const scr=[0,1,2].map(i=>[L(c,'rect',{x:180+i*420,y:160,width:380,height:230,rx:8},'inkW'),...[0,1,2].map(j=>L(c,'line',{x1:210+i*420,y1:220+j*50,x2:500+i*420-j*60,y2:220+j*50},'inkW'))]).flat();
    const flow=[0,1,2,3].map(i=>E(c,'path',{d:`M0 ${520+i*60} C 500 ${480+i*60}, 900 ${580+i*60}, 1400 ${520+i*60}`,fill:'none',stroke:'#E9DDC4','stroke-width':3,'stroke-dasharray':'8 16',opacity:0}));
    const lamp=E(c,'circle',{cx:1500,cy:200,r:44,fill:'#A34943',opacity:0});const lampR=E(c,'circle',{cx:1500,cy:200,r:44,fill:'none',stroke:'#e9a8a2','stroke-width':3,opacity:0});
@@ -1546,7 +1677,7 @@ const STORY2={id:'story2',code:'STORY 02',title:'2031，誰來接班？',en:'203
     leftG.forEach(e=>{e.style.filter=grey>0?`grayscale(${grey})`:'';});op(lNote,seg(t,9,9.8));
     node.setAttribute('r',26*eo(seg(t,10,11)));op(nT,seg(t,10.6,11.4));net.forEach((n,i)=>{op(n.l,seg(t,11+i*.3,11.5+i*.3));op(n.c,seg(t,11.2+i*.3,11.7+i*.3));});
     cam(c,1,960,540);};}},
- {name:'企業AI大腦與人機共育',dur:14,mood:'warm',tag:'第五小組概念架構',zh:'真正的人機協作，不是把人類的大腦外包給AI。而是讓AI協助知識傳承，讓資深員工成為導師，讓新人建立自己的專業判斷能力。',en:"Real collaboration isn't outsourcing our minds. AI carries knowledge, seniors mentor, new hires build their own judgment.",cues:[[2,'link'],[6.4,'link'],[9.6,'chime']],
+ {name:'企業AI大腦與人機共育',dur:14,mood:'warm',tag:'第五小組概念架構',zh:'真正的人機協作，不是把人類的大腦外包給AI。而是讓AI協助知識傳承，讓資深員工成為導師，讓新人建立自己的專業判斷能力。',en:"Real collaboration isn't outsourcing our minds. AI carries knowledge, seniors mentor, new hires build their own judgment.",cues:[[1.6,'data'],[6.4,'link'],[9.6,'chime']],
   build(g){const c=E(g,'g');const A=E(c,'g');const ring=L(A,'circle',{cx:1060,cy:400,r:220},'inkG');const net=brainNet(A,1060,400,190,14,4,'inkL');const bt=T(A,1060,410,'企業AI知識大腦',{size:40,weight:800,fill:'#14283F',serif:1});op(bt,0);
    const gate=[L(A,'rect',{x:560,y:240,width:40,height:320,rx:6},'inkG')];const gT=T(A,580,600,'審核',{size:30,weight:700,fill:'#B28B4E'});op(gT,0);
    const srcs=['SOP','技術文件','案例紀錄'].map((s,i)=>{const gg=E(A,'g');E(gg,'rect',{x:-80,y:-30,width:160,height:60,rx:6,fill:'#fff',stroke:'#2e2925','stroke-width':2.5});T(gg,0,10,s,{size:26,weight:600});op(gg,0);return gg;});
@@ -1612,7 +1743,7 @@ const DECK={i:0,slides:[],stories:{},t0:null,
  go(n,first){n=Math.max(0,Math.min(this.slides.length-1,n));const prev=this.slides[this.i];
   if(!first&&this.stories[this.i+1])this.stories[this.i+1].leave();
   if(prev)prev.classList.remove('active');this.i=n;const s=this.slides[n];s.classList.add('active');
-  if(this.stories[n+1])this.stories[n+1].enter();
+  document.body.classList.toggle('onstory',!!this.stories[n+1]);if(this.stories[n+1])this.stories[n+1].enter();
   const id=s.id;if(id&&ENTER[id])ENTER[id](s);
   history.replaceState(null,'','#/'+(n+1));$('#pgnum').textContent=`${n+1} / ${this.slides.length}`;$('#bar').style.width=((n+1)/this.slides.length*100)+'%';$('#chsel').value=s.dataset.ch;
   $('#pop').classList.remove('show');if(this.t0===null&&!first)this.t0=Date.now();this.renderNotes();},
@@ -1643,7 +1774,7 @@ const DECK={i:0,slides:[],stories:{},t0:null,
  });},
  touch(){let x0=null,y0=null;const v=$('#viewport');v.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});v.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5&&!e.target.closest('input,button,select,.ctrl'))dx<0?this.next():this.prev();x0=null;},{passive:true});},
  fullscreen(){if(!document.fullscreenElement)document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen();},
- toggleMute(){const m=!AudioKit.muted;AudioKit.setMuted(m);$('#bMute').textContent=m?'🔇':'🔊';$$('.story .mute').forEach(b=>b.textContent=m?'🔇':'🔊');try{if(m)speechSynthesis.cancel();}catch(e){}},
+ toggleMute(){const m=!AudioKit.muted;AudioKit.setMuted(m);$('#bMute').textContent=m?'🔇':'🔊';$$('.story .mute').forEach(b=>b.textContent=m?'🔇':'🔊');},
  pop(key,anchor){const d=SOURCES[key];if(!d)return;const p=$('#pop');p.innerHTML=`<button class="x">×</button><span class="src" data-type="${d.t}"><i>${d.t}</i>${TYPES[d.t]}</span><h4>${d.title}</h4><dl>${Object.entries(d.d).map(([k,v])=>`<dt>${k}</dt><dd>${/^https?:/.test(v)?`<a href="${v}" target="_blank" rel="noopener">${v}</a>`:v}</dd>`).join('')}</dl>`;
   $('.x',p).onclick=()=>p.classList.remove('show');
   const r=anchor.getBoundingClientRect(),sr=this.stage.getBoundingClientRect(),s=this.scale;let x=(r.left-sr.left)/s,y=(r.bottom-sr.top)/s+12;
